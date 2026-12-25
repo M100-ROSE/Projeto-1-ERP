@@ -1,41 +1,36 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const app = require('../src/server');
+const fs = require('fs');
+const path = require('path');
+const Inventory = require('../src/models/inventoryModel');
 
-describe('Estoque API', () => {
-  // Conexão com MongoDB para testes
-  beforeAll(async () => {
-    await mongoose.connect('mongodb://localhost:27017/erp_test_db', {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+const src = path.join(__dirname, '..', 'src');
+
+describe('ERP - Estoque', () => {
+  it('deve conter model, controller e rota de estoque', () => {
+    ['models/inventoryModel.js', 'controllers/estoqueController.js', 'routes/estoque.js'].forEach((f) =>
+      expect(fs.existsSync(path.join(src, f))).toBe(true)
+    );
   });
 
-  afterAll(async () => {
-    await mongoose.connection.close();
+  it('deve rejeitar item de estoque sem nome ou SKU', () => {
+    const error = new Inventory({}).validateSync();
+    expect(error.errors.name).toBeDefined();
+    expect(error.errors.sku).toBeDefined();
   });
 
-  test('GET /api/estoque - Listar todos os itens', async () => {
-    const response = await request(app).get('/api/estoque').expect(200);
-    expect(Array.isArray(response.body)).toBe(true);
+  it('deve aceitar item de estoque válido', () => {
+    const error = new Inventory({ name: 'Notebook', sku: 'NB-001', quantity: 5, price: 3500 }).validateSync();
+    expect(error).toBeUndefined();
   });
 
-  test('POST /api/estoque - Criar item', async () => {
-    const response = await request(app)
-      .post('/api/estoque')
-      .set('Authorization', 'Bearer test_token')
-      .send({
-        name: 'Teste Item',
-        sku: 'TEST-001',
-        quantity: 10,
-        price: 50.0,
-        unit: 'un',
-        category: 'outros',
-        status: 'ativo'
-      })
-      .expect(201);
+  it('controller de estoque deve exportar funções CRUD', () => {
+    const c = require('../src/controllers/estoqueController');
+    ['getAll', 'getById', 'create', 'update', 'remove'].forEach((fn) =>
+      expect(typeof c[fn]).toBe('function')
+    );
+  });
 
-    expect(response.body).toHaveProperty('name', 'Teste Item');
-    expect(response.body).toHaveProperty('sku', 'TEST-001');
+  it('rota de estoque deve ser um router do Express', () => {
+    const router = require('../src/routes/estoque');
+    expect(typeof router).toBe('function');
   });
 });

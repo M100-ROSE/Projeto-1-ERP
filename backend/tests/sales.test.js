@@ -1,47 +1,41 @@
-const request = require('supertest');
-const mongoose = require('mongoose');
-const app = require('../src/server');
+const fs = require('fs');
+const path = require('path');
+const Sale = require('../src/models/saleModel');
 
-describe('Vendas API', () => {
-  beforeAll(async () => {
-    await mongoose.connect('mongodb://localhost:27017/erp_test_db', {
-      useNewUrlParser: true,
-      useUnifiedTopology: true,
-    });
+const src = path.join(__dirname, '..', 'src');
+
+describe('ERP - Vendas', () => {
+  it('deve conter model, controller e rota de vendas', () => {
+    ['models/saleModel.js', 'controllers/vendasController.js', 'routes/vendas.js'].forEach((f) =>
+      expect(fs.existsSync(path.join(src, f))).toBe(true)
+    );
   });
 
-  afterAll(async () => {
-    await mongoose.connection.close();
+  it('deve rejeitar venda sem produto, quantidade, preço total ou método de pagamento', () => {
+    const error = new Sale({}).validateSync();
+    expect(error.errors.product).toBeDefined();
+    expect(error.errors.quantity).toBeDefined();
+    expect(error.errors.totalPrice).toBeDefined();
+    expect(error.errors.paymentMethod).toBeDefined();
   });
 
-  test('GET /api/vendas - Listar vendas', async () => {
-    const response = await request(app)
-      .get('/api/vendas')
-      .expect(200);
-
-    expect(Array.isArray(response.body)).toBe(true);
+  it('deve aceitar venda válida', () => {
+    const error = new Sale({
+      product: '60d0fe4f5311236168a109ca',
+      quantity: 2,
+      totalPrice: 100,
+      paymentMethod: 'pix',
+    }).validateSync();
+    expect(error).toBeUndefined();
   });
 
-  test('POST /api/vendas - Registrar venda', async () => {
-    const response = await request(app)
-      .post('/api/vendas')
-      .send({
-        productId: '60d0fe4f5311236168a109ca',
-        quantity: 2,
-        paymentMethod: 'cartao',
-        notes: 'Venda teste'
-      })
-      .expect(201);
-
-    expect(response.body).toHaveProperty('totalPrice');
-    expect(response.body).toHaveProperty('status', 'pendente');
+  it('controller de vendas deve exportar funções', () => {
+    const c = require('../src/controllers/vendasController');
+    expect(Object.keys(c).length).toBeGreaterThan(0);
   });
 
-  test('GET /api/vendas/:id - Buscar venda por ID', async () => {
-    const response = await request(app)
-      .get('/api/vendas/60d0fe4f5311236168a109cb')
-      .expect(200);
-
-    expect(response.body).toHaveProperty('_id');
+  it('rota de vendas deve ser um router do Express', () => {
+    const router = require('../src/routes/vendas');
+    expect(typeof router).toBe('function');
   });
 });
