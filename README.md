@@ -1,10 +1,10 @@
-# Sistema de Gestão Empresarial (ERP) - Projeto 1
+﻿# Sistema de Gestão Empresarial (ERP) - Projeto 1
 
 ## Descrição
 Sistema completo para gestão empresarial com módulos de **Estoque, Vendas, Financeiro e Relatórios**.
 
 ## Tecnologias
-- **Frontend:** React 18 + Bootstrap 5
+- **Frontend:** React 18 + CSS próprio
 - **Backend:** Node.js + Express + MongoDB (Mongoose)
 - **API:** RESTful com JWT
 - **Testes:** Jest + Supertest
