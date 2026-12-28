@@ -53,7 +53,7 @@ exports.login = async (req, res) => {
 
 exports.register = async (req, res) => {
   try {
-    const { name, email, password, role } = req.body || {};
+    const { name, email, password } = req.body || {};
 
     if (!name || !email || !password) {
       return res.status(400).json({ error: 'Nome, e-mail e senha são obrigatórios' });
@@ -75,7 +75,8 @@ exports.register = async (req, res) => {
       name,
       email: normalizedEmail,
       password: hashedPassword,
-      role: role || 'funcionario',
+      // Cadastro público sempre cria o usuário com o papel de menor acesso.
+      role: 'cliente',
     });
 
     await user.save();

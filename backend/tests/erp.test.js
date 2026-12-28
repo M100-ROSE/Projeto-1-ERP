@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-jest.setTimeout(20000);
+jest.setTimeout(120000);
 
 describe('ERP - Estrutura do servidor', () => {
   it('deve exportar o app Express e a função de conexão MongoDB', () => {
@@ -10,12 +10,13 @@ describe('ERP - Estrutura do servidor', () => {
   });
 });
 
-const describeIntegration = process.env.MONGO_URI ? describe : describe.skip;
-
-describeIntegration('ERP - API Express com MongoDB', () => {
+describe('ERP - API Express com MongoDB', () => {
   const mongoose = require('mongoose');
   const { app, connectDb } = require('../server');
+  const { createAdmin } = require('../scripts/create-admin');
+  const { startMongo } = require('./helpers/mongo');
 
+  let mongo;
   let server;
   let baseUrl;
   let token;
@@ -42,18 +43,33 @@ describeIntegration('ERP - API Express com MongoDB', () => {
 
   beforeAll(async () => {
     process.env.JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
-    await connectDb(process.env.MONGO_URI);
+    mongo = await startMongo();
+    await connectDb(mongo.uri);
     await mongoose.connection.dropDatabase();
+    await createAdmin({
+      name: 'Admin Teste',
+      email: 'admin@teste.com',
+      password: 'senha123',
+    });
     server = await new Promise((resolve, reject) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
       s.on('error', reject);
     });
     baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+    const login = await request('POST', '/api/auth/login', {
+      authToken: null,
+      payload: { email: 'admin@teste.com', password: 'senha123' },
+    });
+    expect(login.statusCode).toBe(200);
+    token = login.result.token;
+    userId = login.result.user.id;
   });
 
   afterAll(async () => {
     if (server) await new Promise((resolve) => server.close(resolve));
     await mongoose.disconnect();
+    if (mongo) await mongo.stop();
   });
 
   it('responde health, registra/autentica e protege rotas', async () => {
@@ -80,8 +96,8 @@ describeIntegration('ERP - API Express com MongoDB', () => {
     const registered = await request('POST', '/api/auth/register', {
       authToken: null,
       payload: {
-        name: 'Admin Teste',
-        email: 'admin@teste.com',
+        name: 'Cliente Teste',
+        email: 'cliente@teste.com',
         password: 'senha123',
         role: 'admin',
       },
@@ -89,41 +105,118 @@ describeIntegration('ERP - API Express com MongoDB', () => {
     expect(registered.statusCode).toBe(201);
     expect(registered.result.token).toBeTruthy();
     expect(registered.result.user).toMatchObject({
-      name: 'Admin Teste',
-      email: 'admin@teste.com',
-      role: 'admin',
+      name: 'Cliente Teste',
+      email: 'cliente@teste.com',
+      role: 'cliente',
     });
     expect(registered.result.user.password).toBeUndefined();
-    token = registered.result.token;
-    userId = registered.result.user.id;
 
     const duplicate = await request('POST', '/api/auth/register', {
       authToken: null,
-      payload: { name: 'Outro', email: 'admin@teste.com', password: 'senha123' },
+      payload: { name: 'Outro', email: 'cliente@teste.com', password: 'senha123' },
     });
     expect(duplicate.statusCode).toBe(400);
 
     const wrongLogin = await request('POST', '/api/auth/login', {
       authToken: null,
-      payload: { email: 'admin@teste.com', password: 'errada' },
+      payload: { email: 'cliente@teste.com', password: 'errada' },
     });
     expect(wrongLogin.statusCode).toBe(401);
 
     const missingLogin = await request('POST', '/api/auth/login', {
       authToken: null,
-      payload: { email: 'admin@teste.com' },
+      payload: { email: 'cliente@teste.com' },
     });
     expect(missingLogin.statusCode).toBe(400);
 
     const login = await request('POST', '/api/auth/login', {
       authToken: null,
-      payload: { email: 'admin@teste.com', password: 'senha123' },
+      payload: { email: 'cliente@teste.com', password: 'senha123' },
     });
     expect(login.statusCode).toBe(200);
     expect(login.result.token).toBeTruthy();
 
     const invalidToken = await request('GET', '/api/estoque', { authToken: 'invalido' });
     expect(invalidToken.statusCode).toBe(401);
+  });
+
+  it('cadastro público não cria admin e aplica autorização por papel nas rotas', async () => {
+    const registered = await request('POST', '/api/auth/register', {
+      authToken: null,
+      payload: {
+        name: 'Tentativa Admin',
+        email: 'invasor@teste.com',
+        password: 'senha123',
+        role: 'admin',
+      },
+    });
+    expect(registered.statusCode).toBe(201);
+    expect(registered.result.user.role).toBe('cliente');
+    const clienteToken = registered.result.token;
+
+    // Cliente (menor acesso) não acessa nenhum módulo interno.
+    for (const url of ['/api/estoque', '/api/vendas', '/api/financeiro', '/api/relatorios', '/api/usuarios']) {
+      const denied = await request('GET', url, { authToken: clienteToken });
+      expect(denied.statusCode).toBe(403);
+    }
+
+    // Admin cria um funcionário; funcionário lê estoque mas não cria/edita/exclui.
+    const created = await request('POST', '/api/usuarios', {
+      payload: {
+        name: 'Funcionario Teste',
+        email: 'funcionario@teste.com',
+        password: 'senha123',
+        role: 'funcionario',
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const funcionarioId = created.result.user.id;
+    const funcionarioLogin = await request('POST', '/api/auth/login', {
+      authToken: null,
+      payload: { email: 'funcionario@teste.com', password: 'senha123' },
+    });
+    expect(funcionarioLogin.statusCode).toBe(200);
+    const funcionarioToken = funcionarioLogin.result.token;
+
+    expect((await request('GET', '/api/estoque', { authToken: funcionarioToken })).statusCode).toBe(200);
+    const funcCreate = await request('POST', '/api/estoque', {
+      authToken: funcionarioToken,
+      payload: { name: 'Item Bloqueado', sku: 'BLK-001', quantity: 1, price: 10 },
+    });
+    expect(funcCreate.statusCode).toBe(403);
+    expect(
+      (await request('GET', '/api/financeiro', { authToken: funcionarioToken })).statusCode
+    ).toBe(403);
+    expect(
+      (await request('GET', '/api/relatorios', { authToken: funcionarioToken })).statusCode
+    ).toBe(403);
+
+    // Somente admin altera papéis.
+    const forbiddenRoleChange = await request('PUT', `/api/usuarios/${funcionarioId}`, {
+      authToken: funcionarioToken,
+      payload: { role: 'admin' },
+    });
+    expect(forbiddenRoleChange.statusCode).toBe(403);
+
+    const allowedRoleChange = await request('PUT', `/api/usuarios/${funcionarioId}`, {
+      payload: { role: 'gerente' },
+    });
+    expect(allowedRoleChange.statusCode).toBe(200);
+    expect(allowedRoleChange.result.role).toBe('gerente');
+
+    // Script de criação de admin usa variáveis de ambiente e gera admin autenticável.
+    const { user: scriptAdmin } = await createAdmin({
+      name: 'Admin Script',
+      email: 'script-admin@teste.com',
+      password: 'senha123',
+    });
+    expect(scriptAdmin.role).toBe('admin');
+    const scriptLogin = await request('POST', '/api/auth/login', {
+      authToken: null,
+      payload: { email: 'script-admin@teste.com', password: 'senha123' },
+    });
+    expect(scriptLogin.statusCode).toBe(200);
+    expect(scriptLogin.result.user.role).toBe('admin');
   });
 
   it('executa CRUD e movimentação de estoque', async () => {

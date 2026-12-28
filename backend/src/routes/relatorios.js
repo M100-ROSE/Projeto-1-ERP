@@ -2,12 +2,16 @@ const express = require('express');
 const router = express.Router();
 const relatoriosController = require('../controllers/relatoriosController');
 const authMiddleware = require('../middleware/auth');
+const { requireRole } = require('../middleware/roles');
 
-router.post('/', authMiddleware, relatoriosController.createReport);
-router.get('/', authMiddleware, relatoriosController.getAllReports);
-router.get('/stock', authMiddleware, relatoriosController.getStockReport);
-router.get('/sales', authMiddleware, relatoriosController.getSalesReport);
-router.get('/financial', authMiddleware, relatoriosController.getFinancialReport);
-router.get('/:id', authMiddleware, relatoriosController.getReportById);
+const canRead = [authMiddleware, requireRole('admin', 'gerente')];
+const canWrite = [authMiddleware, requireRole('admin', 'gerente')];
+
+router.post('/', ...canWrite, relatoriosController.createReport);
+router.get('/', ...canRead, relatoriosController.getAllReports);
+router.get('/stock', ...canRead, relatoriosController.getStockReport);
+router.get('/sales', ...canRead, relatoriosController.getSalesReport);
+router.get('/financial', ...canRead, relatoriosController.getFinancialReport);
+router.get('/:id', ...canRead, relatoriosController.getReportById);
 
 module.exports = router;
