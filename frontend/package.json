@@ -31,5 +31,5 @@
       "last 1 safari version"
     ]
   },
-  "description": "ERP frontend"
+  "description": "ERP frontend — CRUD de estoque com autenticação JWT."
 }

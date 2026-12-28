@@ -1,28 +1,45 @@
 const config = {
   appName: "ERP",
-  description: "ERP — clientes, produtos, faturamento com cálculo de imposto.",
+  description: "ERP — estoque, vendas, financeiro, relatórios e usuários.",
   tagline: "Gestão empresarial",
   resource: {
-    route: "/clientes",
-    listPath: "/api/clientes",
-    label: "Clientes",
-    subtitle: "Cadastro de clientes",
+    route: "/estoque",
+    listPath: "/api/estoque",
+    label: "Estoque",
+    subtitle: "Itens em estoque",
     fields: [
-      { name: "nome", label: "Nome", required: true },
-      { name: "email", label: "E-mail", required: true },
-      { name: "documento", label: "CPF/CNPJ", required: true },
-      { name: "cidade", label: "Cidade" }
+      { name: "name", label: "Nome", required: true },
+      { name: "sku", label: "SKU", required: true },
+      { name: "quantity", label: "Quantidade", type: "number" },
+      { name: "minQuantity", label: "Estoque mínimo", type: "number" },
+      {
+        name: "category",
+        label: "Categoria",
+        type: "select",
+        options: ["eletronico", "moveis", "alimentos", "vestuario", "oficina", "outros"],
+        default: "outros"
+      },
+      { name: "price", label: "Preço (R$)", type: "number" },
+      { name: "supplier", label: "Fornecedor" },
+      {
+        name: "status",
+        label: "Status",
+        type: "select",
+        options: ["ativo", "inativo", "esgotado"],
+        default: "ativo"
+      }
     ],
     columns: [
-      { key: "nome", label: "Nome" },
-      { key: "email", label: "E-mail" },
-      { key: "documento", label: "CPF/CNPJ" },
-      { key: "cidade", label: "Cidade" }
-    ],
-    cards: [
-      { label: "Módulos", value: "4", hint: "Clientes, produtos, vendas, financeiro" },
-      { label: "Diferencial", value: "Impostos", hint: "cálculo automático de imposto" }
+      { key: "name", label: "Nome" },
+      { key: "sku", label: "SKU" },
+      { key: "quantity", label: "Quantidade" },
+      { key: "price", label: "Preço" },
+      { key: "status", label: "Status" }
     ]
-  }
+  },
+  dashboardCards: [
+    { label: "Módulos", value: "5", hint: "Estoque, vendas, financeiro, relatórios e usuários" },
+    { label: "Diferencial", value: "Express", hint: "API REST com autenticação JWT" }
+  ]
 };
 export default config;

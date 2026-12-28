@@ -1,7 +1,7 @@
 {
   "name": "projeto-1-erp-backend",
   "version": "1.0.0",
-  "description": "ERP — clientes, produtos, faturamento com cálculo de imposto.",
+  "description": "ERP — API Express para estoque, vendas, financeiro, relatórios e usuários.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
