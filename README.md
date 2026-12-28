@@ -7,7 +7,7 @@ Sistema completo para gestão empresarial com módulos de **Estoque, Vendas, Fin
 - **Frontend:** React 18 + CSS próprio
 - **Backend:** Node.js + Express + MongoDB (Mongoose)
 - **API:** RESTful com JWT
-- **Testes:** Jest + Supertest
+- **Testes:** Jest
 
 ## Estrutura do Projeto
 ```
