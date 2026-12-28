@@ -1,12 +1,26 @@
 const Sale = require('../models/saleModel');
 const Inventory = require('../models/inventoryModel');
+const { isValidObjectId, pick, handleError } = require('../utils/http');
+
+const PAYMENT_METHODS = ['dinheiro', 'cartao', 'pix', 'boleto', 'credito'];
+const SALE_UPDATE_FIELDS = ['status', 'paymentMethod', 'notes'];
 
 exports.createSale = async (req, res) => {
   try {
-    const { productId, quantity, paymentMethod, notes } = req.body;
+    const { productId, quantity, paymentMethod, notes } = req.body || {};
 
-    if (!productId || !quantity || !paymentMethod) {
+    if (!productId || quantity === undefined || !paymentMethod) {
       return res.status(400).json({ error: 'Produto, quantidade e método de pagamento são obrigatórios' });
+    }
+    if (!isValidObjectId(productId)) {
+      return res.status(400).json({ error: 'ID do produto inválido' });
+    }
+    const numericQuantity = Number(quantity);
+    if (!Number.isInteger(numericQuantity) || numericQuantity < 1) {
+      return res.status(400).json({ error: 'Quantidade deve ser um inteiro maior ou igual a 1' });
+    }
+    if (!PAYMENT_METHODS.includes(paymentMethod)) {
+      return res.status(400).json({ error: 'Método de pagamento inválido' });
     }
 
     const product = await Inventory.findById(productId);
@@ -14,32 +28,31 @@ exports.createSale = async (req, res) => {
       return res.status(404).json({ error: 'Produto não encontrado' });
     }
 
-    if (product.quantity < quantity) {
+    if (product.quantity < numericQuantity) {
       return res.status(400).json({ error: 'Estoque insuficiente' });
     }
 
-    const totalPrice = product.price * quantity;
+    const totalPrice = product.price * numericQuantity;
 
     const sale = new Sale({
       product: productId,
-      quantity,
+      quantity: numericQuantity,
       totalPrice,
       paymentMethod,
       customer: req.user && req.user.id ? req.user.id : null,
       notes,
-      status: 'pendente'
+      status: 'pendente',
     });
 
     await sale.save();
 
-    // Atualizar estoque
-    product.quantity -= quantity;
+    product.quantity -= numericQuantity;
     product.lastStockUpdate = new Date();
     await product.save();
 
-    res.status(201).json(sale);
+    return res.status(201).json(sale);
   } catch (error) {
-    res.status(500).json({ error: 'Erro ao registrar venda' });
+    return handleError(res, error, 'Erro ao registrar venda');
   }
 };
 
@@ -49,46 +62,65 @@ exports.getAllSales = async (req, res) => {
       .populate('product', 'name sku price')
       .populate('customer', 'name email')
       .sort({ createdAt: -1 });
-    res.json(sales);
+    return res.json(sales);
   } catch (error) {
-    res.status(500).json({ error: 'Erro ao listar vendas' });
+    return handleError(res, error, 'Erro ao listar vendas');
   }
 };
 
 exports.getSaleById = async (req, res) => {
   try {
-    const sale = await Sale.findById(req.params.id)
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'ID inválido' });
+    }
+    const sale = await Sale.findById(id)
       .populate('product', 'name sku price')
       .populate('customer', 'name email');
     if (!sale) {
       return res.status(404).json({ error: 'Venda não encontrada' });
     }
-    res.json(sale);
+    return res.json(sale);
   } catch (error) {
-    res.status(500).json({ error: 'Erro ao buscar venda' });
+    return handleError(res, error, 'Erro ao buscar venda');
   }
 };
 
 exports.updateSale = async (req, res) => {
   try {
-    const sale = await Sale.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'ID inválido' });
+    }
+    const updateData = pick(req.body, SALE_UPDATE_FIELDS);
+    if (updateData.paymentMethod && !PAYMENT_METHODS.includes(updateData.paymentMethod)) {
+      return res.status(400).json({ error: 'Método de pagamento inválido' });
+    }
+    const sale = await Sale.findByIdAndUpdate(id, updateData, {
+      new: true,
+      runValidators: true,
+    });
     if (!sale) {
       return res.status(404).json({ error: 'Venda não encontrada' });
     }
-    res.json(sale);
+    return res.json(sale);
   } catch (error) {
-    res.status(400).json({ error: error.message });
+    return handleError(res, error, 'Erro ao atualizar venda');
   }
 };
 
 exports.deleteSale = async (req, res) => {
   try {
-    const sale = await Sale.findByIdAndDelete(req.params.id);
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ error: 'ID inválido' });
+    }
+    const sale = await Sale.findByIdAndDelete(id);
     if (!sale) {
       return res.status(404).json({ error: 'Venda não encontrada' });
     }
-    res.json({ message: 'Venda removida com sucesso' });
+    return res.json({ message: 'Venda removida com sucesso' });
   } catch (error) {
-    res.status(500).json({ error: 'Erro ao remover venda' });
+    return handleError(res, error, 'Erro ao remover venda');
   }
 };
